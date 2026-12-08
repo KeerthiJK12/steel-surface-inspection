@@ -1,32 +1,21 @@
-"""Serve Model D masks without exposing the ONNX weights."""
+"""Serve the calibrated four-model ensemble without exposing weights."""
 import base64
 from io import BytesIO
-import os
+from subprocess import SubprocessError
 from pathlib import Path
 
 import cv2
 from flask import Flask, jsonify, request, send_from_directory
 import numpy as np
-import onnxruntime as ort
 from PIL import Image, UnidentifiedImageError
 
+from inference import apply_filters, combine, preprocess
+
 ROOT = Path(__file__).resolve().parent
-HEIGHT, WIDTH = 128, 800
-THRESHOLD = 0.50
 COLORS = np.array([[255, 121, 107], [255, 210, 85], [63, 229, 178], [124, 168, 255]])
-FLIPS = ((), (3,), (2,), (2, 3))
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 10_100_000
-
-options = ort.SessionOptions()
-options.intra_op_num_threads = 1
-options.inter_op_num_threads = 1
-options.enable_cpu_mem_arena = False
-options.enable_mem_pattern = False
-model_path = os.environ.get("MODEL_PATH", str(ROOT / "model.onnx"))
-session = ort.InferenceSession(model_path, options, providers=["CPUExecutionProvider"])
-
 
 @app.get("/")
 def index():
@@ -40,7 +29,9 @@ def static_asset(asset):
 
 @app.get("/health")
 def health():
-    return {"status": "ready", "model": "Model D"}
+    if not all((ROOT / f"{key}.onnx").is_file() for key in "ABCD"):
+        return {"status": "missing model"}, 503
+    return {"status": "ready", "model": "four-model ensemble"}
 
 
 @app.errorhandler(413)
@@ -64,26 +55,28 @@ def predict():
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         return {"error": "Choose a readable JPEG, PNG or WebP image."}, 400
 
-    resized = cv2.resize(rgb, (WIDTH, HEIGHT), interpolation=cv2.INTER_LINEAR)
-    tensor = resized.transpose(2, 0, 1)[None].astype(np.float32) / 255
-    probabilities = np.zeros((1, 4, HEIGHT, WIDTH), dtype=np.float32)
-    for axes in FLIPS:
-        view = np.ascontiguousarray(np.flip(tensor, axis=axes))
-        (logits,) = session.run(["logits"], {"image": view})
-        scores = 1 / (1 + np.exp(-np.clip(logits, -80, 80)))
-        probabilities += np.flip(scores, axis=axes) / len(FLIPS)
+    height, width = rgb.shape[:2]
+    tensor = preprocess(rgb)
+    del rgb
+    try:
+        scores = combine(tensor)
+    except SubprocessError:
+        app.logger.exception("Ensemble inference failed")
+        return {"error": "Analysis could not complete. Please try again."}, 503
 
-    scores = probabilities[0]
-    detected = scores > THRESHOLD
+    detected = apply_filters(scores)
     visible = detected.any(axis=0)
-    overlay = np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8)
-    overlay[visible, :3] = COLORS[scores.argmax(axis=0)[visible]]
+    most_confident = np.where(detected, scores, -np.inf).argmax(axis=0)
+    overlay = np.zeros((*visible.shape, 4), dtype=np.uint8)
+    overlay[visible, :3] = COLORS[most_confident[visible]]
     overlay[visible, 3] = 160
+    overlay = cv2.resize(overlay, (width, height), interpolation=cv2.INTER_NEAREST)
     png = BytesIO()
     Image.fromarray(overlay).save(png, format="PNG")
     response = jsonify(
         mask=base64.b64encode(png.getvalue()).decode("ascii"),
-        counts=detected.sum(axis=(1, 2)).tolist(),
+        counts=[int(cv2.resize(mask.astype(np.uint8), (width, height),
+                               interpolation=cv2.INTER_NEAREST).sum()) for mask in detected],
     )
     response.headers["Cache-Control"] = "no-store"
     return response
