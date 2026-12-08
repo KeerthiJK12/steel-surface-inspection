@@ -2,6 +2,7 @@
 import base64
 from io import BytesIO
 from subprocess import SubprocessError
+from threading import Lock
 from pathlib import Path
 
 import cv2
@@ -16,6 +17,7 @@ COLORS = np.array([[255, 121, 107], [255, 210, 85], [63, 229, 178], [124, 168, 2
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 10_100_000
+inference_lock = Lock()
 
 @app.get("/")
 def index():
@@ -41,6 +43,15 @@ def too_large(_error):
 
 @app.post("/predict")
 def predict():
+    if not inference_lock.acquire(blocking=False):
+        return {"error": "Another image is being analyzed. Please try again shortly."}, 503
+    try:
+        return analyze_upload()
+    finally:
+        inference_lock.release()
+
+
+def analyze_upload():
     upload = request.files.get("image")
     if upload is None:
         return {"error": "Choose an image to analyze."}, 400
