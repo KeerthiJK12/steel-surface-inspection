@@ -50,7 +50,7 @@ async function drawOverlay({mask, counts}) {
   image.src = "data:image/png;base64," + mask;
   await image.decode();
   context.clearRect(0, 0, width, height);
-  context.drawImage(image, 0, 0);
+  context.drawImage(image, 0, 0, width, height);
   element("legend").replaceChildren(...counts.map((count, channel) => {
     const item = document.createElement("li");
     const swatch = document.createElement("span");
@@ -70,7 +70,7 @@ run.addEventListener("click", async () => {
   status.textContent = "Analyzing image…";
   try {
     const detected = await drawOverlay(await predict(input.files[0]));
-    status.textContent = detected ? "Analysis complete." : "No defects detected above the 0.50 threshold.";
+    status.textContent = detected ? "Analysis complete." : "No regions met the calibrated defect criteria.";
   } catch (error) {
     console.error(error);
     status.textContent = error.message || "Analysis failed. Please try again.";
