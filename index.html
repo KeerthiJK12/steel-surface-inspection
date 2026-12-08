@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steel Surface Inspection</title>
+<link rel="stylesheet" href="./style.css">
+<script defer src="./app.js"></script>
+</head>
+<body>
+<main>
+<header><p class="course">IIT Madras · Deep Learning and Generative AI</p>
+<h1>Steel Surface Inspection</h1>
+<p>Identify and visualize four defect classes with SE-ResNeXt50 + FPN.</p></header>
+<section class="controls" aria-label="Image analysis">
+<label for="image">Choose a steel surface image</label>
+<input id="image" type="file" accept="image/jpeg,image/png,image/webp">
+<p>JPEG, PNG or WebP · up to 10 MB · processed on the server</p>
+<button id="run" disabled>Analyze surface</button>
+<p id="status" role="status">Select an image to begin.</p>
+</section>
+<section id="results" aria-label="Inspection results" hidden>
+<figure><figcaption>Original image</figcaption><img id="original" alt="Uploaded steel surface"></figure>
+<figure id="prediction" hidden><figcaption>Defect segmentation overlay</figcaption>
+<div class="overlay"><img id="base" alt=""><canvas id="mask" width="800" height="128" aria-label="Predicted defect regions"></canvas></div>
+<ul id="legend" aria-label="Defect classes"></ul></figure>
+</section>
+</main>
+</body>
+</html>

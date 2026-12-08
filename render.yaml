@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: steel-surface-inspection
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
