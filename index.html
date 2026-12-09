@@ -1,30 +1,259 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Steel Surface Inspection</title>
-<link rel="stylesheet" href="./style.css">
-<script defer src="./app.js"></script>
-</head>
-<body>
-<main>
-<header><p class="course">IIT Madras · Deep Learning and Generative AI</p>
-<h1>Steel Surface Inspection</h1>
-<p>Identify and visualize four defect classes with the calibrated four-model ensemble.</p></header>
-<section class="controls" aria-label="Image analysis">
-<label for="image">Choose a steel surface image</label>
-<input id="image" type="file" accept="image/jpeg,image/png,image/webp">
-<p>JPEG, PNG or WebP · up to 10 MB · processed on the server</p>
-<button id="run" disabled>Analyze surface</button>
-<p id="status" role="status">Select an image to begin.</p>
-</section>
-<section id="results" aria-label="Inspection results" hidden>
-<figure><figcaption>Original image</figcaption><img id="original" alt="Uploaded steel surface"></figure>
-<figure id="prediction" hidden><figcaption>Defect segmentation overlay</figcaption>
-<div class="overlay"><img id="base" alt=""><canvas id="mask" width="800" height="128" aria-label="Predicted defect regions"></canvas></div>
-<ul id="legend" aria-label="Defect classes"></ul></figure>
-</section>
-</main>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a1016" />
+    <title>SteelGuard AI — Industrial Surface Defect Detection</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="shell nav">
+        <a class="brand" href="#inspection"
+          ><span class="mark" aria-hidden="true">◈</span> SteelGuard
+          <em>AI</em></a
+        >
+        <nav aria-label="Primary">
+          <a href="#inspection">Inspection</a
+          ><a href="#architecture">Model architecture</a>
+        </nav>
+        <span class="course">IIT Madras</span>
+      </div>
+    </header>
+    <main class="shell">
+      <section class="hero" aria-labelledby="title">
+        <p class="eyebrow">
+          DEEP LEARNING AND GENERATIVE AI <span></span> IIT MADRAS
+        </p>
+        <h1 id="title">
+          Industrial Surface<br />Defect Detection<span>.</span>
+        </h1>
+        <p>
+          Inspect steel surfaces with pixel-level segmentation from a calibrated
+          ensemble of four trained models.
+        </p>
+      </section>
+      <div class="facts" aria-label="Model overview">
+        <div>
+          <span aria-hidden="true">◫</span>
+          <p>
+            <strong>4 trained models</strong
+            ><small>Distinct encoder–decoder architectures</small>
+          </p>
+        </div>
+        <div>
+          <span aria-hidden="true">⊞</span>
+          <p>
+            <strong>4 defect classes</strong
+            ><small>Independent pixel masks</small>
+          </p>
+        </div>
+        <div>
+          <span aria-hidden="true">◎</span>
+          <p>
+            <strong>Calibrated ensemble</strong
+            ><small>Class-specific weights and region filtering</small>
+          </p>
+        </div>
+      </div>
+      <section class="panel" id="inspection" aria-labelledby="inspect-title">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">IMAGE INSPECTION</p>
+            <h2 id="inspect-title">Analyze a steel surface</h2>
+          </div>
+          <span class="pill">Full ensemble · 4 views</span>
+        </div>
+        <div class="upload" id="drop">
+          <input
+            type="file"
+            id="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+          />
+          <div class="drop-icon" aria-hidden="true">↑</div>
+          <div>
+            <strong>Drop a steel surface image here</strong>
+            <p>JPEG, PNG or WebP · up to 10 MB and 12 megapixels</p>
+          </div>
+          <button type="button" id="browse" class="button secondary">
+            Browse files
+          </button>
+        </div>
+        <div id="selected" class="selection" hidden>
+          <img id="preview" alt="Selected steel surface preview" />
+          <div class="file-meta">
+            <strong id="filename"></strong><span id="metadata"></span>
+          </div>
+          <button class="button secondary" id="replace" type="button">
+            Replace
+          </button>
+          <button class="button quiet" id="remove" type="button">Remove</button>
+        </div>
+        <div class="actions">
+          <button class="button primary" id="analyze" type="button" disabled>
+            Analyze Surface <span aria-hidden="true">→</span>
+          </button>
+          <div id="progress" class="status" role="status" aria-live="polite">
+            <span id="spinner" class="spinner" hidden></span>
+            <div>
+              <strong id="status">Choose an image to begin.</strong
+              ><small id="detail"></small>
+            </div>
+            <time id="elapsed" hidden></time>
+          </div>
+        </div>
+      </section>
+      <section
+        class="panel results"
+        id="results"
+        aria-labelledby="results-title"
+        hidden
+      >
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">SEGMENTATION REPORT</p>
+            <h2 id="results-title">Inspection results</h2>
+          </div>
+          <button id="another" class="button secondary" type="button">
+            Analyze another image
+          </button>
+        </div>
+        <div class="summary" aria-label="Inspection summary">
+          <div>
+            <small>Defect classes detected</small
+            ><strong id="detected-count"></strong>
+          </div>
+          <div>
+            <small>Affected surface</small><strong id="affected"></strong>
+          </div>
+          <div>
+            <small>Inference time</small><strong id="inference-time"></strong>
+          </div>
+          <div>
+            <small>Inference mode</small><strong id="mode-used"></strong>
+          </div>
+        </div>
+        <div class="comparison">
+          <figure>
+            <figcaption>
+              <span>Original surface</span
+              ><button
+                class="button quiet zoom"
+                type="button"
+                data-view="original"
+              >
+                Enlarge
+              </button>
+            </figcaption>
+            <div class="surface">
+              <img id="original" alt="Original uploaded steel surface" />
+            </div>
+          </figure>
+          <figure>
+            <figcaption>
+              <span>Segmentation overlay</span
+              ><button
+                class="button quiet zoom"
+                type="button"
+                data-view="overlay"
+              >
+                Enlarge
+              </button>
+            </figcaption>
+            <div class="surface">
+              <img id="base" alt="Steel surface with defect mask" /><canvas
+                id="overlay"
+                aria-hidden="true"
+              ></canvas>
+            </div>
+          </figure>
+        </div>
+        <div class="controls">
+          <label for="opacity"
+            >Overlay opacity <output id="opacity-value">65%</output></label
+          ><input
+            id="opacity"
+            type="range"
+            min="0"
+            max="100"
+            value="65"
+          /><button id="download" class="button secondary" type="button">
+            Download overlay
+          </button>
+        </div>
+        <div id="defects" class="defects"></div>
+        <details class="timing">
+          <summary>Processing timings</summary>
+          <dl id="timings"></dl>
+        </details>
+      </section>
+      <details id="architecture" class="panel architecture">
+        <summary>
+          <span
+            ><span class="eyebrow">MODEL INFORMATION</span
+            ><strong>How the ensemble works</strong></span
+          ><span class="plus" aria-hidden="true"></span>
+        </summary>
+        <p>
+          Models A and D contribute to every class. Models B and C contribute
+          only to Defect B. Each model processes all four views once per image.
+        </p>
+        <ol class="flow">
+          <li>RGB resize and scaling</li>
+          <li>Original + three flips</li>
+          <li>Sigmoid, reverse flips and average</li>
+          <li>Weight by defect class</li>
+          <li>Filter connected regions</li>
+        </ol>
+        <ul class="architectures">
+          <li><b>Model A</b> ResNet50 + U-Net</li>
+          <li><b>Model B</b> EfficientNet-B0 + DeepLabV3+</li>
+          <li><b>Model C</b> EfficientNet-B2 + U-Net++</li>
+          <li><b>Model D</b> SE-ResNeXt50 + FPN</li>
+        </ul>
+        <div class="table-wrap">
+          <table>
+            <caption>
+              Calibration from notebook Section 11.1
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Defect</th>
+                <th scope="col">Model A</th>
+                <th scope="col">Model B</th>
+                <th scope="col">Model C</th>
+                <th scope="col">Model D</th>
+                <th scope="col">Threshold</th>
+                <th scope="col">Min. area</th>
+                <th scope="col">Gap</th>
+              </tr>
+            </thead>
+            <tbody id="calibration"></tbody>
+          </table>
+        </div>
+        <p>
+          Pixels above the class threshold form eight-connected regions. A
+          region survives when it meets the minimum area and its peak
+          probability reaches the threshold plus the confidence gap.
+        </p>
+      </details>
+    </main>
+    <dialog id="viewer" aria-labelledby="viewer-title">
+      <div class="section-head">
+        <h2 id="viewer-title"></h2>
+        <button class="button secondary" id="close-viewer" type="button">
+          Close
+        </button>
+      </div>
+      <img id="enlarged" alt="Enlarged inspection view" />
+    </dialog>
+    <footer class="shell">
+      <strong>Developed by Keerthi JK</strong
+      ><span>IIT Madras — BS in Data Science and Applications</span
+      ><span>Deep Learning and Generative AI Project</span>
+    </footer>
+  </body>
 </html>

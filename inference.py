@@ -1,7 +1,10 @@
 """Notebook-compatible CPU ensemble inference."""
+import json
 from pathlib import Path
+from struct import unpack_from
 import subprocess
 import sys
+from time import perf_counter
 
 import cv2
 import numpy as np
@@ -23,20 +26,18 @@ def preprocess(rgb):
     return np.ascontiguousarray((resized.astype(np.float32) / 255.0).transpose(2, 0, 1)[None])
 
 
-def model_probability(model, tensor):
-    # A fresh process returns native allocator memory before the next model loads.
+def combine(tensor, views=4):
+    started = perf_counter()
     completed = subprocess.run(
-        [sys.executable, str(ROOT / "onnx_worker.py"), str(ROOT / f"{model}.onnx")],
-        input=tensor.tobytes(), stdout=subprocess.PIPE, check=True, timeout=90,
+        [sys.executable, str(ROOT / "onnx_worker.py"), str(views)],
+        input=tensor.tobytes(), stdout=subprocess.PIPE, check=True, timeout=105,
     )
-    return np.frombuffer(completed.stdout, dtype=np.float32).reshape(4, HEIGHT, WIDTH)
-
-
-def combine(tensor):
-    combined = np.zeros((4, HEIGHT, WIDTH), dtype=np.float32)
-    for model, weights in zip("ABCD", WEIGHTS):
-        combined += model_probability(model, tensor) * weights[:, None, None]
-    return combined
+    (length,) = unpack_from("<I", completed.stdout)
+    timing = json.loads(completed.stdout[4:4 + length])
+    probability = np.frombuffer(completed.stdout, dtype=np.float32, offset=4 + length).reshape(4, HEIGHT, WIDTH)
+    stages = sum(model["load_ms"] + model["inference_ms"] for model in timing["models"].values())
+    timing["worker_ms"] = max(0, (perf_counter() - started) * 1000 - stages - timing["ensemble_ms"])
+    return probability, timing
 
 
 def mask_for_class(probability, threshold, min_area, gap):
