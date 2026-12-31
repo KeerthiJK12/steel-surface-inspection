@@ -1,0 +1,12 @@
+.git
+.github
+.gitignore
+model_development
+docs
+scripts
+tests
+*.md
+**/__pycache__
+**/.ipynb_checkpoints
+**/.env
+**/.env.*
